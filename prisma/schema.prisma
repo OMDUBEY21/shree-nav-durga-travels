@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Gender {
+  M
+  F
+}
+
+model Booking {
+  id      String @id @default(cuid())
+  orderNo String @unique
+
+  bookingDate DateTime @default(now())
+  advance     Decimal? @db.Decimal(10, 2)
+
+  // Outward journey
+  outTrainNoName     String
+  outDateOfJourney   DateTime
+  outClass           String
+  outBerths          Int?
+  outStationFrom     String
+  outStationTo       String
+  outBoardingAt      String?
+  outReservationUpto String?
+
+  // Return journey (optional)
+  hasReturn        Boolean   @default(false)
+  retTrainNoName   String?
+  retDateOfJourney DateTime?
+  retClass         String?
+  retStationFrom   String?
+  retStationTo     String?
+  retBoardingAt    String?
+
+  // Applicant
+  applicantName    String
+  applicantAddress String
+  applicantMobile  String
+
+  // Consent
+  consentAgreed Boolean @default(false)
+  consentName   String
+
+  submittedAt DateTime @default(now())
+
+  passengers Passenger[]
+
+  @@index([applicantName])
+  @@index([applicantMobile])
+  @@index([outTrainNoName])
+  @@index([submittedAt])
+}
+
+model Passenger {
+  id     String @id @default(cuid())
+  name   String
+  age    Int
+  gender Gender
+
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  bookingId String
+
+  @@index([bookingId])
+}
