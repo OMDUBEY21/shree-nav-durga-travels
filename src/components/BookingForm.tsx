@@ -1,46 +1,109 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useFieldArray, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   bookingFormSchema,
   TRAIN_CLASSES,
+  BOOKING_TYPES,
+  PAYMENT_MODES,
+  PASSENGER_CHOICES,
   type BookingFormInput,
   type BookingFormValues,
 } from "@/lib/validation";
-import { submitBooking, getNewOrderNo } from "@/app/actions/booking";
-import { FormField, inputClass, errorInputClass } from "@/components/FormField";
+import { computeFareTotals, formatAmt } from "@/lib/fareCalculations";
+import { isAgeInChildRange, passengerTableGridCols } from "@/lib/passengerTable";
+import { submitBooking, getOrderNoPreview } from "@/app/actions/booking";
+import type { PartyMasterItem } from "@/app/actions/partyMaster";
+import { AddPartyNameModal } from "@/components/AddPartyNameModal";
+import { DueAdvanceModal } from "@/components/DueAdvanceModal";
+import { FareDetails } from "@/components/FareDetails";
+import { PrintOrderForm } from "@/components/PrintOrderForm";
+import { PrintReservationForm } from "@/components/PrintReservationForm";
+import { usePrintOutput } from "@/components/print/usePrintOutput";
+import { FormField, Section, inputClass, inputWithIconClass, errorInputClass } from "@/components/FormField";
+import {
+  HashIcon,
+  CalendarIcon,
+  RupeeIcon,
+  TrainIcon,
+  SeatIcon,
+  MapPinIcon,
+  ClockIcon,
+  FlagIcon,
+  UsersIcon,
+  PhoneIcon,
+  PencilIcon,
+  PlusIcon,
+  TrashIcon,
+  SendIcon,
+  RotateCcwIcon,
+  TicketIcon,
+  InfoIcon,
+  TagIcon,
+  EyeIcon,
+  CardIcon,
+  PrinterIcon,
+} from "@/components/icons";
 
 function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function emptyPassenger(): BookingFormInput["passengers"][number] {
-  return { name: "", age: "" as unknown as number, gender: "" as unknown as "M" | "F" };
+function formatDisplayDate(isoDate: string): string {
+  if (!isoDate) return "";
+  return new Date(`${isoDate}T00:00:00`).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
 }
 
-function defaultValues(orderNo: string): BookingFormInput {
+function emptyPassenger(): BookingFormInput["passengers"][number] {
   return {
-    orderNo,
+    name: "",
+    age: "" as unknown as number,
+    gender: "" as unknown as "M" | "F" | "T",
+    isChild: false,
+    birthOpt: undefined,
+    choice: undefined,
+    otherDetails: "",
+  };
+}
+
+function defaultValues(): BookingFormInput {
+  return {
+    orderNo: "",
     bookingDate: todayISO(),
     advance: "",
+    dueAmount: "",
+    paymentMode: "" as unknown as BookingFormInput["paymentMode"],
+    partyName: "",
+    farePerAdultPax: "",
+    farePerChildPax: "",
+    serviceChargePerPax: "",
 
     outTrainNoName: "",
     outDateOfJourney: "",
-    outClass: "3A",
+    outIssueDate: "",
+    outClass: "" as unknown as BookingFormInput["outClass"],
     outClassOther: "",
     outBerths: "",
     outStationFrom: "",
     outStationTo: "",
     outBoardingAt: "",
     outReservationUpto: "",
+    bookingType: "" as unknown as BookingFormInput["bookingType"],
+    journeyRequirements: "",
 
     passengers: [emptyPassenger()],
+    passengerRequirements: "",
 
     hasReturn: false,
     retTrainNoName: "",
     retDateOfJourney: "",
+    retIssueDate: "",
     retClass: undefined,
     retClassOther: "",
     retStationFrom: "",
@@ -51,18 +114,26 @@ function defaultValues(orderNo: string): BookingFormInput {
     applicantAddress: "",
     applicantMobile: "",
 
-    consentAgreed: false,
     consentName: "",
   };
 }
 
-export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
+export function BookingForm({ initialParties }: { initialParties: PartyMasterItem[] }) {
   const [confirmation, setConfirmation] = useState<{
     orderNo: string;
     summary: BookingFormValues;
   } | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [showValidationBanner, setShowValidationBanner] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [parties, setParties] = useState(initialParties);
+  const [showAddPartyModal, setShowAddPartyModal] = useState(false);
+  const [otherDetailsIndex, setOtherDetailsIndex] = useState<number | null>(null);
+  const [otherDetailsDraft, setOtherDetailsDraft] = useState("");
+  const [showJourneyRemarksModal, setShowJourneyRemarksModal] = useState(false);
+  const [journeyRemarksDraft, setJourneyRemarksDraft] = useState("");
+  const [showDueModal, setShowDueModal] = useState(false);
+  const { printMode, printData, triggerPrint } = usePrintOutput();
 
   const {
     register,
@@ -71,27 +142,61 @@ export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
     watch,
     reset,
     setError,
+    setValue,
+    getValues,
     formState: { errors },
   } = useForm<BookingFormInput, unknown, BookingFormValues>({
     resolver: zodResolver(bookingFormSchema),
-    defaultValues: defaultValues(initialOrderNo),
+    defaultValues: defaultValues(),
   });
 
   const { fields, append, remove } = useFieldArray({ control, name: "passengers" });
   const hasReturn = watch("hasReturn");
   const outClass = watch("outClass");
   const retClass = watch("retClass");
-  const orderNo = watch("orderNo");
+  const bookingDate = watch("bookingDate");
+
+  useEffect(() => {
+    if (!bookingDate) return;
+    let active = true;
+    getOrderNoPreview(bookingDate).then((no) => {
+      if (active) setValue("orderNo", no);
+    });
+    return () => {
+      active = false;
+    };
+  }, [bookingDate, setValue]);
+  const journeyRequirements = watch("journeyRequirements");
+  const partyName = watch("partyName");
+  const isAdvanceRequired = !partyName;
+  const advanceValue = watch("advance");
+
+  const passengersWatch = watch("passengers");
+  const farePerAdultPax = watch("farePerAdultPax");
+  const farePerChildPax = watch("farePerChildPax");
+  const serviceChargePerPax = watch("serviceChargePerPax");
+
+  const { adultCount, childCount, fairsAdult, faresChild, calculativeAmt, totalTentativeAmt } =
+    computeFareTotals({
+      passengers: passengersWatch,
+      farePerAdultPax,
+      farePerChildPax,
+      serviceChargePerPax,
+    });
+
+  const handlePrintOrderForm = () => triggerPrint("order", getValues());
+  const handlePrintReservationForm = () => triggerPrint("reservation", getValues());
 
   const onSubmit: SubmitHandler<BookingFormValues> = async (values) => {
     setSubmitError(null);
+    setShowValidationBanner(false);
     setIsSubmitting(true);
     try {
       const result = await submitBooking(values);
       if (result.success) {
         setConfirmation({ orderNo: result.orderNo, summary: values });
-        const nextOrderNo = await getNewOrderNo();
-        reset(defaultValues(nextOrderNo));
+        reset(defaultValues());
+        setValue("orderNo", await getOrderNoPreview(todayISO()));
       } else {
         setSubmitError(result.error);
         if (result.fieldErrors) {
@@ -109,6 +214,12 @@ export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
     }
   };
 
+  const handleReset = () => {
+    setSubmitError(null);
+    setShowValidationBanner(false);
+    reset(defaultValues());
+  };
+
   if (confirmation) {
     return (
       <ConfirmationCard
@@ -120,64 +231,208 @@ export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-8">
+    <>
+    <form
+      onSubmit={handleSubmit(onSubmit, () => setShowValidationBanner(true))}
+      noValidate
+      className="space-y-6 print:hidden"
+    >
       {submitError && (
         <div
           role="alert"
-          className="rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800"
         >
           {submitError}
         </div>
       )}
+      {showValidationBanner && Object.keys(errors).length > 0 && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
+          Please fix the fields highlighted in red below before submitting.
+        </div>
+      )}
 
-      {/* Booking details */}
-      <Section title="Booking Details">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <FormField label="Order No." htmlFor="orderNo">
+      {/* Journey details */}
+      <Section title="Journey Details" icon={<TicketIcon className="h-5 w-5" />}>
+        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <FormField
+            label="Order No."
+            htmlFor="orderNo"
+            required
+            error={errors.orderNo?.message}
+            icon={<HashIcon className="h-4 w-4" />}
+          >
             <input
               id="orderNo"
               readOnly
-              value={orderNo}
-              className={`${inputClass} bg-slate-100 font-mono font-semibold text-orange-700`}
+              tabIndex={-1}
+              className={`${inputWithIconClass} bg-slate-100 font-mono font-semibold text-blue-800 ${
+                errors.orderNo ? errorInputClass : ""
+              }`}
+              {...register("orderNo")}
             />
           </FormField>
-          <FormField label="Booking Date" htmlFor="bookingDate" required error={errors.bookingDate?.message}>
+          <FormField
+            label="B. Date"
+            htmlFor="bookingDate"
+            required
+            error={errors.bookingDate?.message}
+            icon={<CalendarIcon className="h-4 w-4" />}
+          >
             <input
               id="bookingDate"
               type="date"
-              className={`${inputClass} ${errors.bookingDate ? errorInputClass : ""}`}
+              className={`${inputWithIconClass} ${errors.bookingDate ? errorInputClass : ""}`}
               {...register("bookingDate")}
             />
           </FormField>
-          <FormField label="Advance (₹)" htmlFor="advance" error={errors.advance?.message}>
-            <input
-              id="advance"
-              type="number"
-              min={0}
-              step="0.01"
-              inputMode="decimal"
-              placeholder="0.00"
-              className={`${inputClass} ${errors.advance ? errorInputClass : ""}`}
-              {...register("advance")}
-            />
+          <FormField
+            label="Advance"
+            htmlFor="advance"
+            required={isAdvanceRequired}
+            error={errors.advance?.message}
+          >
+            <div className="flex items-stretch gap-2">
+              <div className="relative flex-1">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-icon-blue">
+                  <RupeeIcon className="h-4 w-4" />
+                </span>
+                <input
+                  id="advance"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  className={`${inputWithIconClass} ${errors.advance ? errorInputClass : ""}`}
+                  {...register("advance")}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDueModal(true)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-blue-700 bg-white px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
+              >
+                <PlusIcon className="h-4 w-4" />
+                Due
+              </button>
+            </div>
+          </FormField>
+          <FormField
+            label="Payment Mode"
+            htmlFor="paymentMode"
+            required
+            error={errors.paymentMode?.message}
+            icon={<CardIcon className="h-4 w-4" />}
+          >
+            <select
+              id="paymentMode"
+              defaultValue=""
+              className={`${inputWithIconClass} ${errors.paymentMode ? errorInputClass : ""}`}
+              {...register("paymentMode")}
+            >
+              <option value="">Payment Mode</option>
+              {PAYMENT_MODES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label="Party Name" htmlFor="partyName">
+            <div className="flex items-stretch gap-2">
+              <select
+                id="partyName"
+                className={`${inputClass} flex-1`}
+                {...register("partyName")}
+              >
+                <option value="">Select party</option>
+                {parties.map((p) => (
+                  <option key={p.id} value={p.partyName}>
+                    {p.partyName}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setShowAddPartyModal(true)}
+                aria-label="Add party name"
+                title="Add party name"
+                className="inline-flex w-11 shrink-0 items-center justify-center rounded-lg border border-blue-700 bg-white text-blue-700 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200"
+              >
+                <PlusIcon className="h-4 w-4" />
+              </button>
+            </div>
           </FormField>
         </div>
-      </Section>
 
-      {/* Outward journey */}
-      <Section title="Outward Journey">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {showAddPartyModal && (
+          <AddPartyNameModal
+            onClose={() => setShowAddPartyModal(false)}
+            onAdded={(party) => {
+              setParties((prev) =>
+                prev.some((p) => p.id === party.id) ? prev : [...prev, party].sort((a, b) => a.partyName.localeCompare(b.partyName))
+              );
+              setValue("partyName", party.partyName, { shouldValidate: true, shouldDirty: true });
+            }}
+          />
+        )}
+
+        {showDueModal && (
+          <DueAdvanceModal
+            previouslyPaid={Number(advanceValue) || 0}
+            initialDueAmount={String(getValues("dueAmount") ?? "")}
+            onCancel={() => setShowDueModal(false)}
+            onSave={(dueAmount) => {
+              setValue("dueAmount", dueAmount, { shouldDirty: true });
+              setShowDueModal(false);
+            }}
+          />
+        )}
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Row 1 */}
           <FormField
             label="Train No. & Name"
             htmlFor="outTrainNoName"
             required
             error={errors.outTrainNoName?.message}
+            icon={<TrainIcon className="h-4 w-4" />}
           >
             <input
               id="outTrainNoName"
-              placeholder="e.g. 12951 Mumbai Rajdhani"
-              className={`${inputClass} ${errors.outTrainNoName ? errorInputClass : ""}`}
+              placeholder="e.g. 12951 - Mumbai Rajdhani"
+              className={`${inputWithIconClass} ${errors.outTrainNoName ? errorInputClass : ""}`}
               {...register("outTrainNoName")}
+            />
+          </FormField>
+          <FormField
+            label="Station From"
+            htmlFor="outStationFrom"
+            required
+            error={errors.outStationFrom?.message}
+            icon={<MapPinIcon className="h-4 w-4" />}
+          >
+            <input
+              id="outStationFrom"
+              placeholder="Enter boarding station"
+              className={`${inputWithIconClass} ${errors.outStationFrom ? errorInputClass : ""}`}
+              {...register("outStationFrom")}
+            />
+          </FormField>
+          <FormField
+            label="To"
+            htmlFor="outStationTo"
+            required
+            error={errors.outStationTo?.message}
+            icon={<MapPinIcon className="h-4 w-4" />}
+          >
+            <input
+              id="outStationTo"
+              placeholder="Enter destination station"
+              className={`${inputWithIconClass} ${errors.outStationTo ? errorInputClass : ""}`}
+              {...register("outStationTo")}
             />
           </FormField>
           <FormField
@@ -185,40 +440,75 @@ export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
             htmlFor="outDateOfJourney"
             required
             error={errors.outDateOfJourney?.message}
+            icon={<CalendarIcon className="h-4 w-4" />}
           >
             <input
               id="outDateOfJourney"
               type="date"
-              className={`${inputClass} ${errors.outDateOfJourney ? errorInputClass : ""}`}
+              className={`${inputWithIconClass} ${errors.outDateOfJourney ? errorInputClass : ""}`}
               {...register("outDateOfJourney")}
             />
           </FormField>
-          <FormField label="Station From" htmlFor="outStationFrom" required error={errors.outStationFrom?.message}>
+
+          {/* Row 2 */}
+          <FormField
+            label="No. of Berth(s) / Seats"
+            htmlFor="outBerths"
+            error={errors.outBerths?.message}
+            icon={<SeatIcon className="h-4 w-4" />}
+          >
             <input
-              id="outStationFrom"
-              className={`${inputClass} ${errors.outStationFrom ? errorInputClass : ""}`}
-              {...register("outStationFrom")}
+              id="outBerths"
+              type="number"
+              min={0}
+              className={`${inputWithIconClass} ${errors.outBerths ? errorInputClass : ""}`}
+              {...register("outBerths")}
             />
           </FormField>
-          <FormField label="Station To" htmlFor="outStationTo" required error={errors.outStationTo?.message}>
-            <input
-              id="outStationTo"
-              className={`${inputClass} ${errors.outStationTo ? errorInputClass : ""}`}
-              {...register("outStationTo")}
-            />
-          </FormField>
-          <FormField label="Class" htmlFor="outClass" required error={errors.outClass?.message}>
+          <FormField
+            label="Class"
+            htmlFor="outClass"
+            required
+            error={errors.outClass?.message}
+            icon={<SeatIcon className="h-4 w-4" />}
+          >
             <select
               id="outClass"
-              className={`${inputClass} ${errors.outClass ? errorInputClass : ""}`}
+              defaultValue=""
+              className={`${inputWithIconClass} ${errors.outClass ? errorInputClass : ""}`}
               {...register("outClass")}
             >
+              <option value="">Select type of class</option>
               {TRAIN_CLASSES.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
             </select>
+          </FormField>
+          <FormField
+            label="Boarding At"
+            htmlFor="outBoardingAt"
+            error={errors.outBoardingAt?.message}
+            icon={<ClockIcon className="h-4 w-4" />}
+          >
+            <input
+              id="outBoardingAt"
+              className={`${inputWithIconClass} ${errors.outBoardingAt ? errorInputClass : ""}`}
+              {...register("outBoardingAt")}
+            />
+          </FormField>
+          <FormField
+            label="Reservation Upto"
+            htmlFor="outReservationUpto"
+            error={errors.outReservationUpto?.message}
+            icon={<FlagIcon className="h-4 w-4" />}
+          >
+            <input
+              id="outReservationUpto"
+              className={`${inputWithIconClass} ${errors.outReservationUpto ? errorInputClass : ""}`}
+              {...register("outReservationUpto")}
+            />
           </FormField>
           {outClass === "Other" && (
             <FormField
@@ -234,158 +524,522 @@ export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
               />
             </FormField>
           )}
-          <FormField label="No. of Berths/Seats" htmlFor="outBerths" error={errors.outBerths?.message}>
-            <input
-              id="outBerths"
-              type="number"
-              min={0}
-              className={`${inputClass} ${errors.outBerths ? errorInputClass : ""}`}
-              {...register("outBerths")}
-            />
-          </FormField>
-          <FormField label="Boarding At" htmlFor="outBoardingAt" error={errors.outBoardingAt?.message}>
-            <input
-              id="outBoardingAt"
-              className={`${inputClass} ${errors.outBoardingAt ? errorInputClass : ""}`}
-              {...register("outBoardingAt")}
-            />
-          </FormField>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <FormField
-            label="Reservation Upto"
-            htmlFor="outReservationUpto"
-            error={errors.outReservationUpto?.message}
+            label="Type of Booking"
+            htmlFor="bookingType"
+            required
+            error={errors.bookingType?.message}
+            icon={<TagIcon className="h-4 w-4" />}
+          >
+            <select
+              id="bookingType"
+              defaultValue=""
+              className={`${inputWithIconClass} ${errors.bookingType ? errorInputClass : ""}`}
+              {...register("bookingType")}
+            >
+              <option value="">Select type of booking</option>
+              {BOOKING_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </FormField>
+
+          <div className="sm:col-span-1 lg:col-span-2">
+            <label htmlFor="journeyRequirements" className="mb-1.5 flex items-center gap-1 text-sm font-bold text-label-blue">
+              Journey Remarks
+              <span title="Optional notes about anything specific to this journey.">
+                <InfoIcon className="h-3.5 w-3.5 shrink-0 text-icon-blue" />
+              </span>
+            </label>
+            <button
+              id="journeyRequirements"
+              type="button"
+              onClick={() => {
+                setJourneyRemarksDraft(getValues("journeyRequirements") ?? "");
+                setShowJourneyRemarksModal(true);
+              }}
+              aria-label="View or edit journey remarks"
+              className={`${inputClass} flex h-[46px] items-center justify-between gap-2 text-left`}
+            >
+              <span className="truncate text-sm font-medium text-input-value">
+                {journeyRequirements}
+              </span>
+              <EyeIcon className="h-4 w-4 shrink-0 text-icon-blue" />
+            </button>
+          </div>
+
+          <FormField
+            label="Issue Date"
+            htmlFor="outIssueDate"
+            error={errors.outIssueDate?.message}
+            icon={<CalendarIcon className="h-4 w-4" />}
           >
             <input
-              id="outReservationUpto"
-              className={`${inputClass} ${errors.outReservationUpto ? errorInputClass : ""}`}
-              {...register("outReservationUpto")}
+              id="outIssueDate"
+              type="date"
+              className={`${inputWithIconClass} ${errors.outIssueDate ? errorInputClass : ""}`}
+              {...register("outIssueDate")}
             />
           </FormField>
         </div>
       </Section>
 
+      {showJourneyRemarksModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="journey-remarks-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4"
+        >
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 id="journey-remarks-title" className="text-lg font-bold text-label-blue">
+                Journey Remarks
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowJourneyRemarksModal(false)}
+                aria-label="Close"
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="relative">
+              <textarea
+                autoFocus
+                rows={4}
+                maxLength={200}
+                value={journeyRemarksDraft}
+                onChange={(e) => setJourneyRemarksDraft(e.target.value)}
+                className={`${inputClass} resize-none pb-6`}
+              />
+              <span className="pointer-events-none absolute bottom-2 right-3 text-xs text-placeholder-blue">
+                {journeyRemarksDraft.length}/200
+              </span>
+            </div>
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowJourneyRemarksModal(false)}
+                className="rounded-md border border-blue-700 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setValue("journeyRequirements", journeyRemarksDraft, { shouldDirty: true });
+                  setShowJourneyRemarksModal(false);
+                }}
+                className="rounded-md bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Passengers */}
-      <Section title="Passengers">
+      <Section title="Passenger Details" icon={<UsersIcon className="h-5 w-5" />}>
+        <p className="-mt-2 mb-4 text-sm text-placeholder-blue">
+          Name in Block Letters, not more than 30 letters
+        </p>
+
         {errors.passengers?.root?.message && (
           <p className="mb-2 text-sm text-red-600" role="alert">
             {errors.passengers.root.message}
           </p>
         )}
-        <div className="space-y-4">
+
+        <div className="overflow-x-auto">
+        <div className="min-w-0 md:min-w-[946px]">
+        {/* Column headings, shown only once the layout is wide enough to look like a table */}
+        <div className={`hidden gap-3 border-b border-border-blue/40 pb-2 text-xs font-bold uppercase tracking-wide text-label-blue md:grid ${passengerTableGridCols}`}>
+          <div>Sr. No.</div>
+          <div>
+            Passenger Name<span className="ml-0.5 text-red-600">*</span>
+          </div>
+          <div>
+            Gender (M/F)<span className="ml-0.5 text-red-600">*</span>
+          </div>
+          <div>
+            Age<span className="ml-0.5 text-red-600">*</span>
+          </div>
+          <div className="flex items-center justify-center gap-1 text-center">
+            Child
+            <span title="Select Child if the passenger is between 5 and 11 years old.">
+              <InfoIcon className="h-3.5 w-3.5 shrink-0 normal-case text-icon-blue" />
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            Birth Opt
+            <span title="If Yes → Fare will be full, for No → Fare will be half">
+              <InfoIcon className="h-3.5 w-3.5 shrink-0 normal-case text-icon-blue" />
+            </span>
+          </div>
+          <div>Choice If Any</div>
+          <div>Other Details</div>
+          <div>Action</div>
+        </div>
+
+        <div className="divide-y divide-slate-100 md:divide-y-0">
           {fields.map((field, index) => {
             const passengerErrors = errors.passengers?.[index];
+            const ageValue = watch(`passengers.${index}.age`);
+            const isChildValue = isAgeInChildRange(
+              ageValue === undefined || ageValue === null ? "" : String(ageValue)
+            );
+            const choiceValue = watch(`passengers.${index}.choice`);
+            const otherDetailsValue = watch(`passengers.${index}.otherDetails`);
             return (
               <div
                 key={field.id}
-                className="rounded-lg border border-slate-200 p-4 bg-slate-50/60"
+                className={`grid grid-cols-1 gap-3 py-4 first:pt-3 md:grid md:items-start md:gap-3 md:border-b md:border-slate-100 md:py-3 ${passengerTableGridCols}`}
               >
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-sm font-semibold text-slate-600">
-                    Passenger {index + 1}
-                  </span>
-                  {fields.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => remove(index)}
-                      className="text-sm text-red-600 hover:text-red-800 focus:outline-none focus:underline"
-                    >
-                      Remove
-                    </button>
-                  )}
+                <div className="hidden items-center pt-2.5 text-sm text-slate-500 md:flex">
+                  {index + 1}
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <FormField
-                    label="Name (block letters, max 15)"
+
+                <div className="sm:col-span-1">
+                  <label
                     htmlFor={`passengers.${index}.name`}
-                    required
-                    error={passengerErrors?.name?.message}
+                    className="mb-1 block text-sm font-bold text-label-blue md:hidden"
                   >
+                    Passenger Name<span className="ml-0.5 text-red-600">*</span>
+                  </label>
+                  <PassengerIconField error={!!passengerErrors?.name}>
                     <input
                       id={`passengers.${index}.name`}
-                      maxLength={15}
-                      className={`${inputClass} uppercase ${
-                        passengerErrors?.name ? errorInputClass : ""
-                      }`}
+                      maxLength={30}
+                      className={`${passengerFieldInputClass} uppercase`}
                       {...register(`passengers.${index}.name` as const)}
                     />
-                  </FormField>
-                  <FormField
-                    label="Age"
-                    htmlFor={`passengers.${index}.age`}
-                    required
-                    error={passengerErrors?.age?.message}
-                  >
-                    <input
-                      id={`passengers.${index}.age`}
-                      type="number"
-                      min={0}
-                      max={120}
-                      className={`${inputClass} ${
-                        passengerErrors?.age ? errorInputClass : ""
-                      }`}
-                      {...register(`passengers.${index}.age` as const)}
-                    />
-                  </FormField>
-                  <FormField
-                    label="Gender"
+                  </PassengerIconField>
+                  {passengerErrors?.name && (
+                    <p className="mt-1 text-xs text-red-600">{passengerErrors.name.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
                     htmlFor={`passengers.${index}.gender`}
-                    required
-                    error={passengerErrors?.gender?.message}
+                    className="mb-1 block text-sm font-bold text-label-blue md:hidden"
                   >
+                    Gender (M/F)<span className="ml-0.5 text-red-600">*</span>
+                  </label>
+                  <PassengerIconField error={!!passengerErrors?.gender}>
                     <select
                       id={`passengers.${index}.gender`}
-                      className={`${inputClass} ${
-                        passengerErrors?.gender ? errorInputClass : ""
-                      }`}
                       defaultValue=""
+                      className={passengerFieldInputClass}
                       {...register(`passengers.${index}.gender` as const)}
                     >
                       <option value="" disabled>
                         Select
                       </option>
-                      <option value="M">M</option>
-                      <option value="F">F</option>
+                      <option value="M">Male</option>
+                      <option value="F">Female</option>
+                      <option value="T">Trans</option>
                     </select>
-                  </FormField>
+                  </PassengerIconField>
+                  {passengerErrors?.gender && (
+                    <p className="mt-1 text-xs text-red-600">{passengerErrors.gender.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={`passengers.${index}.age`}
+                    className="mb-1 block text-sm font-bold text-label-blue md:hidden"
+                  >
+                    Age<span className="ml-0.5 text-red-600">*</span>
+                  </label>
+                  <PassengerIconField error={!!passengerErrors?.age}>
+                    <input
+                      id={`passengers.${index}.age`}
+                      type="number"
+                      min={0}
+                      max={120}
+                      className={passengerFieldInputClass}
+                      {...register(`passengers.${index}.age` as const, {
+                        onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                          const eligible = isAgeInChildRange(e.target.value);
+                          setValue(`passengers.${index}.isChild`, eligible, {
+                            shouldDirty: true,
+                          });
+                          if (!eligible) {
+                            setValue(`passengers.${index}.birthOpt`, undefined, {
+                              shouldDirty: true,
+                            });
+                          }
+                        },
+                      })}
+                    />
+                  </PassengerIconField>
+                  {passengerErrors?.age && (
+                    <p className="mt-1 text-xs text-red-600">{passengerErrors.age.message}</p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 md:h-[46px] md:justify-center">
+                  <label
+                    htmlFor={`passengers.${index}.isChild`}
+                    className="text-sm font-bold text-label-blue md:hidden"
+                  >
+                    Child
+                  </label>
+                  <input
+                    id={`passengers.${index}.isChild`}
+                    type="checkbox"
+                    aria-label="Child (set automatically from age)"
+                    aria-readonly="true"
+                    onClick={(e) => e.preventDefault()}
+                    onKeyDown={(e) => e.preventDefault()}
+                    title="Automatically checked for ages 5-11"
+                    className="h-5 w-5 shrink-0 cursor-default rounded border-border-blue accent-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                    {...register(`passengers.${index}.isChild` as const)}
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 flex items-center gap-1 text-sm font-bold text-label-blue md:hidden">
+                    Birth Opt
+                    {isChildValue && <span className="text-red-600">*</span>}
+                  </label>
+                  <div className="flex h-full items-center gap-3 pt-1 md:pt-2.5">
+                    <label
+                      className={`flex items-center gap-1 text-sm ${
+                        isChildValue ? "text-slate-700" : "text-slate-400"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        value="YES"
+                        aria-label={`Passenger ${index + 1} Birth Opt Yes`}
+                        disabled={!isChildValue}
+                        className="h-4 w-4 accent-blue-600 disabled:cursor-not-allowed disabled:opacity-40"
+                        {...register(`passengers.${index}.birthOpt` as const)}
+                      />
+                      Yes
+                    </label>
+                    <label
+                      className={`flex items-center gap-1 text-sm ${
+                        isChildValue ? "text-slate-700" : "text-slate-400"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        value="NO"
+                        aria-label={`Passenger ${index + 1} Birth Opt No`}
+                        disabled={!isChildValue}
+                        className="h-4 w-4 accent-blue-600 disabled:cursor-not-allowed disabled:opacity-40"
+                        {...register(`passengers.${index}.birthOpt` as const)}
+                      />
+                      No
+                    </label>
+                  </div>
+                  {passengerErrors?.birthOpt && (
+                    <p className="mt-1 text-xs text-red-600">{passengerErrors.birthOpt.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={`passengers.${index}.choice`}
+                    className="mb-1 block text-sm font-bold text-label-blue md:hidden"
+                  >
+                    Choice If Any
+                  </label>
+                  <PassengerIconField>
+                    <select
+                      id={`passengers.${index}.choice`}
+                      defaultValue=""
+                      className={passengerFieldInputClass}
+                      {...register(`passengers.${index}.choice` as const)}
+                    >
+                      <option value="">Select choice</option>
+                      {PASSENGER_CHOICES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </PassengerIconField>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-sm font-bold text-label-blue md:hidden">
+                    Other Details
+                  </label>
+                  <button
+                    type="button"
+                    disabled={choiceValue !== "Others"}
+                    onClick={() => {
+                      setOtherDetailsDraft(getValues(`passengers.${index}.otherDetails`) ?? "");
+                      setOtherDetailsIndex(index);
+                    }}
+                    aria-label={`View or edit other details for passenger ${index + 1}`}
+                    className={`flex h-[42px] w-full items-center justify-between gap-2 rounded-lg border px-3 shadow-sm ${
+                      choiceValue === "Others"
+                        ? "border-border-blue bg-white hover:bg-blue-50"
+                        : "cursor-not-allowed border-border-blue/50 bg-slate-50"
+                    }`}
+                  >
+                    <span className="truncate text-left text-sm font-medium text-input-value">
+                      {otherDetailsValue}
+                    </span>
+                    <EyeIcon
+                      className={`h-4 w-4 shrink-0 ${
+                        choiceValue === "Others" ? "text-icon-blue" : "text-slate-300"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex items-center md:justify-center md:pt-0.5">
+                  <button
+                    type="button"
+                    disabled={fields.length <= 1}
+                    onClick={() => remove(index)}
+                    className="inline-flex h-10 w-10 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-300"
+                  >
+                    <TrashIcon className="h-4 w-4" />
+                    <span className="md:hidden">Remove passenger {index + 1}</span>
+                  </button>
                 </div>
               </div>
             );
           })}
         </div>
-        <button
-          type="button"
-          disabled={fields.length >= 6}
-          onClick={() => append(emptyPassenger())}
-          className="mt-4 inline-flex items-center rounded-md border border-orange-600 px-4 py-2 text-sm font-medium text-orange-700 hover:bg-orange-50 focus:outline-none focus:ring-2 focus:ring-orange-200 disabled:cursor-not-allowed disabled:border-slate-300 disabled:text-slate-400 disabled:hover:bg-transparent"
-        >
-          + Add passenger
-        </button>
+        </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            disabled={fields.length >= 6}
+            onClick={() => append(emptyPassenger())}
+            className="inline-flex items-center gap-1.5 rounded-md border border-blue-700 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:cursor-not-allowed disabled:border-slate-300 disabled:text-slate-400 disabled:hover:bg-transparent"
+          >
+            <PlusIcon className="h-4 w-4" />
+            Add Passenger
+          </button>
+          <span
+            className={`rounded-full px-3 py-1 text-xs font-medium ${
+              fields.length >= 6
+                ? "bg-amber-100 text-amber-800"
+                : "bg-blue-50 text-blue-700"
+            }`}
+          >
+            {fields.length >= 6
+              ? "Maximum of 6 passengers reached"
+              : `${fields.length} of 6 passengers added`}
+          </span>
+        </div>
+
+        {otherDetailsIndex !== null && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="other-details-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4"
+          >
+            <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+              <div className="mb-4 flex items-center justify-between">
+                <h3 id="other-details-title" className="text-lg font-bold text-label-blue">
+                  Other Details – Passenger {otherDetailsIndex + 1}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setOtherDetailsIndex(null)}
+                  aria-label="Close"
+                  className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="relative">
+                <textarea
+                  autoFocus
+                  rows={4}
+                  maxLength={200}
+                  value={otherDetailsDraft}
+                  onChange={(e) => setOtherDetailsDraft(e.target.value)}
+                  className={`${inputClass} resize-none pb-6`}
+                />
+                <span className="pointer-events-none absolute bottom-2 right-3 text-xs text-placeholder-blue">
+                  {otherDetailsDraft.length}/200
+                </span>
+              </div>
+
+              <div className="mt-6 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setOtherDetailsIndex(null)}
+                  className="rounded-md border border-blue-700 px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setValue(`passengers.${otherDetailsIndex}.otherDetails`, otherDetailsDraft, {
+                      shouldDirty: true,
+                    });
+                    setOtherDetailsIndex(null);
+                  }}
+                  className="rounded-md bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </Section>
 
       {/* Return journey */}
-      <Section title="Return Journey">
-        <label className="flex items-center gap-2 mb-4 cursor-pointer">
+      <Section title="Onward / Return Journey Details" icon={<TrainIcon className="h-5 w-5" />}>
+        <label className="mb-4 flex cursor-pointer items-start gap-2">
           <input
+            id="hasReturn"
             type="checkbox"
-            className="h-4 w-4 rounded border-slate-300 text-orange-600 focus:ring-orange-400"
+            className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-400"
             {...register("hasReturn")}
           />
-          <span className="text-sm font-medium text-slate-700">
-            This booking includes a return journey
+          <span>
+            <span className="block text-sm font-medium text-slate-800">
+              Add Onward / Return Journey Details
+            </span>
+            <span className="block text-xs text-slate-500">
+              Tick this if you want to book a return journey
+            </span>
           </span>
         </label>
 
         {hasReturn && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
             <FormField
               label="Train No. & Name"
               htmlFor="retTrainNoName"
               required
               error={errors.retTrainNoName?.message}
+              icon={<TrainIcon className="h-4 w-4" />}
             >
               <input
                 id="retTrainNoName"
-                className={`${inputClass} ${errors.retTrainNoName ? errorInputClass : ""}`}
+                placeholder="e.g. 12952 - New Delhi Rajdhani"
+                className={`${inputWithIconClass} ${errors.retTrainNoName ? errorInputClass : ""}`}
                 {...register("retTrainNoName")}
               />
             </FormField>
@@ -394,12 +1048,26 @@ export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
               htmlFor="retDateOfJourney"
               required
               error={errors.retDateOfJourney?.message}
+              icon={<CalendarIcon className="h-4 w-4" />}
             >
               <input
                 id="retDateOfJourney"
                 type="date"
-                className={`${inputClass} ${errors.retDateOfJourney ? errorInputClass : ""}`}
+                className={`${inputWithIconClass} ${errors.retDateOfJourney ? errorInputClass : ""}`}
                 {...register("retDateOfJourney")}
+              />
+            </FormField>
+            <FormField
+              label="Issue Date"
+              htmlFor="retIssueDate"
+              error={errors.retIssueDate?.message}
+              icon={<CalendarIcon className="h-4 w-4" />}
+            >
+              <input
+                id="retIssueDate"
+                type="date"
+                className={`${inputWithIconClass} ${errors.retIssueDate ? errorInputClass : ""}`}
+                {...register("retIssueDate")}
               />
             </FormField>
             <FormField
@@ -407,34 +1075,39 @@ export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
               htmlFor="retStationFrom"
               required
               error={errors.retStationFrom?.message}
+              icon={<MapPinIcon className="h-4 w-4" />}
             >
               <input
                 id="retStationFrom"
-                className={`${inputClass} ${errors.retStationFrom ? errorInputClass : ""}`}
+                placeholder="Enter station"
+                className={`${inputWithIconClass} ${errors.retStationFrom ? errorInputClass : ""}`}
                 {...register("retStationFrom")}
               />
             </FormField>
             <FormField
-              label="Station To"
+              label="To"
               htmlFor="retStationTo"
               required
               error={errors.retStationTo?.message}
+              icon={<MapPinIcon className="h-4 w-4" />}
             >
               <input
                 id="retStationTo"
-                className={`${inputClass} ${errors.retStationTo ? errorInputClass : ""}`}
+                placeholder="Enter station"
+                className={`${inputWithIconClass} ${errors.retStationTo ? errorInputClass : ""}`}
                 {...register("retStationTo")}
               />
             </FormField>
-            <FormField label="Class" htmlFor="retClass" required error={errors.retClass?.message}>
+
+            <FormField label="Class" htmlFor="retClass" required error={errors.retClass?.message} icon={<SeatIcon className="h-4 w-4" />}>
               <select
                 id="retClass"
                 defaultValue=""
-                className={`${inputClass} ${errors.retClass ? errorInputClass : ""}`}
+                className={`${inputWithIconClass} ${errors.retClass ? errorInputClass : ""}`}
                 {...register("retClass")}
               >
                 <option value="" disabled>
-                  Select class
+                  Select Class
                 </option>
                 {TRAIN_CLASSES.map((c) => (
                   <option key={c} value={c}>
@@ -442,6 +1115,18 @@ export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
                   </option>
                 ))}
               </select>
+            </FormField>
+            <FormField
+              label="Brd. At"
+              htmlFor="retBoardingAt"
+              error={errors.retBoardingAt?.message}
+              icon={<ClockIcon className="h-4 w-4" />}
+            >
+              <input
+                id="retBoardingAt"
+                className={`${inputWithIconClass} ${errors.retBoardingAt ? errorInputClass : ""}`}
+                {...register("retBoardingAt")}
+              />
             </FormField>
             {retClass === "Other" && (
               <FormField
@@ -457,22 +1142,12 @@ export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
                 />
               </FormField>
             )}
-            <FormField label="Boarding At" htmlFor="retBoardingAt" error={errors.retBoardingAt?.message}>
-              <input
-                id="retBoardingAt"
-                className={`${inputClass} ${errors.retBoardingAt ? errorInputClass : ""}`}
-                {...register("retBoardingAt")}
-              />
-            </FormField>
           </div>
         )}
-      </Section>
 
-      {/* Applicant details */}
-      <Section title="Applicant Details">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="mt-4 grid grid-cols-1 gap-4 border-t border-slate-100 pt-4 sm:grid-cols-2">
           <FormField
-            label="Full Name"
+            label="Name of Applicant"
             htmlFor="applicantName"
             required
             error={errors.applicantName?.message}
@@ -484,31 +1159,14 @@ export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
             />
           </FormField>
           <FormField
-            label="Mobile No."
-            htmlFor="applicantMobile"
-            required
-            error={errors.applicantMobile?.message}
-          >
-            <input
-              id="applicantMobile"
-              type="tel"
-              inputMode="numeric"
-              maxLength={10}
-              placeholder="10-digit mobile number"
-              className={`${inputClass} ${errors.applicantMobile ? errorInputClass : ""}`}
-              {...register("applicantMobile")}
-            />
-          </FormField>
-          <FormField
-            label="Address"
+            label="Full Address"
             htmlFor="applicantAddress"
             required
             error={errors.applicantAddress?.message}
-            className="sm:col-span-2"
           >
             <textarea
               id="applicantAddress"
-              rows={3}
+              rows={1}
               className={`${inputClass} ${errors.applicantAddress ? errorInputClass : ""}`}
               {...register("applicantAddress")}
             />
@@ -516,74 +1174,126 @@ export function BookingForm({ initialOrderNo }: { initialOrderNo: string }) {
         </div>
       </Section>
 
-      {/* Authorization */}
-      <Section title="Authorization">
-        <ol className="list-decimal list-inside space-y-1 text-sm text-slate-700 mb-4">
-          <li>
-            I authorize Shree Nav Durga Travels to book or cancel tickets and sign on my
-            behalf.
-          </li>
-          <li>I agree to pay the extra investment, service charge, or delivery charge of the ticket.</li>
-          <li>
-            I assure that I will pay the service charge and cancellation charge if I do not
-            collect the ticket within 3 days of booking.
-          </li>
-        </ol>
+      {/* Fare Details */}
+      <FareDetails
+        register={register}
+        adultCount={adultCount}
+        childCount={childCount}
+        fairsAdult={fairsAdult}
+        faresChild={faresChild}
+        calculativeAmt={calculativeAmt}
+        totalTentativeAmt={totalTentativeAmt}
+      />
 
-        <label className="flex items-start gap-2 mb-4 cursor-pointer">
-          <input
-            type="checkbox"
-            className="mt-1 h-4 w-4 rounded border-slate-300 text-orange-600 focus:ring-orange-400"
-            {...register("consentAgreed")}
-          />
-          <span className="text-sm font-medium text-slate-700">
-            I have read and agree to the above terms.
-            <span className="text-red-600 ml-0.5">*</span>
-          </span>
-        </label>
-        {errors.consentAgreed?.message && (
-          <p className="-mt-3 mb-4 text-sm text-red-600" role="alert">
-            {errors.consentAgreed.message}
-          </p>
-        )}
-
+      {/* Applicant contact & signature */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <FormField
-          label="Signature (type your full name)"
+          label="Tel. No. / Mobile No."
+          htmlFor="applicantMobile"
+          required
+          error={errors.applicantMobile?.message}
+          icon={<PhoneIcon className="h-4 w-4" />}
+        >
+          <input
+            id="applicantMobile"
+            type="tel"
+            inputMode="numeric"
+            maxLength={10}
+            className={`${inputWithIconClass} ${errors.applicantMobile ? errorInputClass : ""}`}
+            {...register("applicantMobile")}
+          />
+        </FormField>
+        <FormField label="Date" htmlFor="applicantDate" icon={<CalendarIcon className="h-4 w-4" />}>
+          <input
+            id="applicantDate"
+            readOnly
+            value={formatDisplayDate(bookingDate)}
+            className={`${inputWithIconClass} bg-slate-100`}
+          />
+        </FormField>
+        <FormField
+          label="Signature of the Applicant"
           htmlFor="consentName"
           required
           error={errors.consentName?.message}
+          icon={<PencilIcon className="h-4 w-4" />}
         >
           <input
             id="consentName"
-            className={`${inputClass} ${errors.consentName ? errorInputClass : ""}`}
+            className={`${inputWithIconClass} ${errors.consentName ? errorInputClass : ""}`}
             {...register("consentName")}
           />
         </FormField>
-      </Section>
+      </div>
 
-      <div className="flex justify-end">
+      <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+        <button
+          type="button"
+          onClick={handlePrintOrderForm}
+          className="inline-flex items-center justify-center gap-2 rounded-md border border-blue-700 px-6 py-3 text-base font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-300 focus:ring-offset-2"
+        >
+          <PrinterIcon className="h-4 w-4" />
+          Print Order Form
+        </button>
+        <button
+          type="button"
+          onClick={handlePrintReservationForm}
+          className="inline-flex items-center justify-center gap-2 rounded-md border border-blue-700 px-6 py-3 text-base font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-300 focus:ring-offset-2"
+        >
+          <PrinterIcon className="h-4 w-4" />
+          Print Reservation Form
+        </button>
+        <button
+          type="button"
+          onClick={handleReset}
+          className="inline-flex items-center justify-center gap-2 rounded-md border border-blue-700 px-6 py-3 text-base font-semibold text-blue-700 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-300 focus:ring-offset-2"
+        >
+          <RotateCcwIcon className="h-4 w-4" />
+          Reset
+        </button>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="inline-flex items-center justify-center rounded-md bg-orange-600 px-6 py-3 text-base font-semibold text-white shadow-sm hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-orange-300"
+          className="inline-flex items-center justify-center gap-2 rounded-md bg-blue-700 px-6 py-3 text-base font-semibold text-white shadow-sm hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-blue-300"
         >
-          {isSubmitting ? "Submitting…" : "Submit Booking"}
+          <SendIcon className="h-4 w-4" />
+          {isSubmitting ? "Submitting…" : "Submit"}
         </button>
       </div>
     </form>
+
+    {printMode === "order" && printData && (
+      <PrintOrderForm data={printData} orderDate={todayISO()} />
+    )}
+    {printMode === "reservation" && printData && (
+      <PrintReservationForm data={printData} orderDate={todayISO()} />
+    )}
+    </>
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function PassengerIconField({
+  error,
+  children,
+}: {
+  error?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">
-      <h2 className="text-lg font-semibold text-slate-900 mb-4 pb-2 border-b border-slate-100">
-        {title}
-      </h2>
+    <div
+      className={`flex items-stretch overflow-hidden rounded-lg border bg-white shadow-sm focus-within:ring-2 ${
+        error
+          ? "border-red-400 focus-within:border-red-500 focus-within:ring-red-200"
+          : "border-border-blue focus-within:border-blue-600 focus-within:ring-blue-100"
+      }`}
+    >
       {children}
-    </section>
+    </div>
   );
 }
+
+const passengerFieldInputClass =
+  "w-full min-w-0 flex-1 border-0 bg-transparent px-3 py-2.5 font-medium text-input-value placeholder:font-normal placeholder:text-placeholder-blue focus:outline-none focus:ring-0";
 
 function ConfirmationCard({
   orderNo,
@@ -595,16 +1305,16 @@ function ConfirmationCard({
   onNewBooking: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-green-200 bg-green-50 p-6 sm:p-8 text-center shadow-sm">
-      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-600 text-white text-2xl">
+    <div className="rounded-xl border border-green-200 bg-green-50 p-6 text-center shadow-sm sm:p-8">
+      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-600 text-2xl text-white">
         ✓
       </div>
-      <h2 className="text-xl font-bold text-slate-900 mb-1">Booking Received</h2>
-      <p className="text-slate-600 mb-4">
+      <h2 className="mb-1 text-xl font-bold text-slate-900">Booking Received</h2>
+      <p className="mb-4 text-slate-600">
         Your order number is
-        <span className="ml-2 font-mono text-lg font-bold text-orange-700">{orderNo}</span>
+        <span className="ml-2 font-mono text-lg font-bold text-blue-800">{orderNo}</span>
       </p>
-      <div className="mx-auto max-w-md text-left rounded-lg bg-white border border-slate-200 p-4 mb-6 text-sm text-slate-700 space-y-1">
+      <div className="mx-auto mb-6 max-w-md space-y-1 rounded-lg border border-slate-200 bg-white p-4 text-left text-sm text-slate-700">
         <p>
           <span className="font-medium">Applicant:</span> {summary.applicantName}
         </p>
@@ -625,7 +1335,7 @@ function ConfirmationCard({
       <button
         type="button"
         onClick={onNewBooking}
-        className="inline-flex items-center justify-center rounded-md bg-orange-600 px-6 py-3 text-base font-semibold text-white shadow-sm hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:ring-offset-2"
+        className="inline-flex items-center justify-center rounded-md bg-blue-700 px-6 py-3 text-base font-semibold text-white shadow-sm hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2"
       >
         Make Another Booking
       </button>

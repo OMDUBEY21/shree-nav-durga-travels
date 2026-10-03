@@ -1,5 +1,20 @@
 @import "tailwindcss";
 
+@keyframes expand-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-expand-in {
+  animation: expand-in 180ms ease-out;
+}
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
@@ -12,15 +27,159 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@theme {
+  --color-page-bg: #f5f8fc;
+  --color-card-header: #f1f7fd;
+  --color-label-blue: #123b73;
+  --color-border-blue: #cbd8e8;
+  --color-icon-blue: #6f89a8;
+  --color-input-value: #1f2937;
+  --color-placeholder-blue: #8aa0bd;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+/*
+ * Dark theme, enabled by data-theme="dark" on <html> (set by ThemeToggle and the
+ * inline script in layout.tsx). Palette classes used by the components are
+ * remapped here, so markup stays shared between themes. Scoped to screen media so
+ * printed forms keep their white paper styling.
+ */
+@media screen {
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --background: #0b1220;
+    --foreground: #e6edf7;
+    --color-page-bg: #0b1220;
+    --color-card-header: #14213a;
+    --color-label-blue: #bcd3f5;
+    --color-border-blue: #23365a;
+    --color-icon-blue: #7b92b3;
+    --color-input-value: #e6edf7;
+    --color-placeholder-blue: #5d7594;
+  }
+
+  /* Surfaces */
+  [data-theme="dark"] .bg-white { background-color: #111c2e; }
+  [data-theme="dark"] .bg-slate-50 { background-color: #0f1a2d; }
+  [data-theme="dark"] .bg-slate-100 { background-color: #1a2a44; }
+  [data-theme="dark"] .bg-slate-300 { background-color: #34496b; }
+  [data-theme="dark"] .bg-blue-50 { background-color: #16263f; }
+  [data-theme="dark"] .bg-blue-50\/40 { background-color: rgb(37 70 130 / 0.25); }
+  [data-theme="dark"] .bg-blue-50\/50 { background-color: rgb(37 70 130 / 0.35); }
+  [data-theme="dark"] .bg-blue-50\/70 { background-color: rgb(37 70 130 / 0.45); }
+  [data-theme="dark"] .bg-blue-950 { background-color: #070d18; }
+  [data-theme="dark"] .bg-red-50 { background-color: rgb(239 68 68 / 0.12); }
+  [data-theme="dark"] .bg-green-50 { background-color: rgb(34 197 94 / 0.12); }
+  [data-theme="dark"] .bg-emerald-50\/50 { background-color: rgb(16 185 129 / 0.12); }
+  [data-theme="dark"] .bg-amber-50 { background-color: rgb(245 158 11 / 0.12); }
+  [data-theme="dark"] .bg-amber-50\/50 { background-color: rgb(245 158 11 / 0.08); }
+  [data-theme="dark"] .bg-amber-100 { background-color: rgb(245 158 11 / 0.2); }
+  [data-theme="dark"] .bg-indigo-50 { background-color: rgb(99 102 241 / 0.14); }
+  [data-theme="dark"] .bg-indigo-50\/60 { background-color: rgb(99 102 241 / 0.1); }
+  [data-theme="dark"] .bg-orange-50 { background-color: rgb(249 115 22 / 0.12); }
+  [data-theme="dark"] .disabled\:bg-slate-50:disabled { background-color: #0f1a2d; }
+  [data-theme="dark"] .disabled\:bg-slate-100:disabled { background-color: #1a2a44; }
+  [data-theme="dark"] .hover\:bg-blue-50:hover { background-color: #1c3050; }
+  [data-theme="dark"] .hover\:bg-slate-50:hover { background-color: #15243b; }
+  [data-theme="dark"] .hover\:bg-slate-100:hover { background-color: #1f3152; }
+  [data-theme="dark"] .hover\:bg-red-50:hover { background-color: rgb(239 68 68 / 0.12); }
+  [data-theme="dark"] .hover\:bg-red-100:hover { background-color: rgb(239 68 68 / 0.2); }
+  [data-theme="dark"] .group-hover\:bg-blue-50:is(:where(.group):hover *) { background-color: #1c3050; }
+  [data-theme="dark"] .from-blue-50 { --tw-gradient-from: #16263f; }
+  [data-theme="dark"] .via-sky-50 { --tw-gradient-via: #14233b; }
+  [data-theme="dark"] .to-blue-100 { --tw-gradient-to: #1a2d4d; }
+
+  /* Text */
+  [data-theme="dark"] .text-slate-900 { color: #e6edf7; }
+  [data-theme="dark"] .text-slate-800 { color: #dbe5f2; }
+  [data-theme="dark"] .text-slate-700 { color: #c5d1e2; }
+  [data-theme="dark"] .text-slate-600 { color: #aebcd0; }
+  [data-theme="dark"] .text-slate-500 { color: #93a4bd; }
+  [data-theme="dark"] .text-slate-400 { color: #72849e; }
+  [data-theme="dark"] .text-slate-300 { color: #4f607a; }
+  [data-theme="dark"] .hover\:text-slate-600:hover { color: #cdd8e7; }
+  [data-theme="dark"] .placeholder\:text-slate-400::placeholder { color: #6f819b; }
+  [data-theme="dark"] .disabled\:text-slate-300:disabled { color: #4f607a; }
+  [data-theme="dark"] .disabled\:text-slate-400:disabled { color: #6b7d97; }
+  [data-theme="dark"] .disabled\:text-slate-500:disabled { color: #7d8fa8; }
+  [data-theme="dark"] .text-blue-700 { color: #8ab8ff; }
+  [data-theme="dark"] .text-blue-800 { color: #a9ccff; }
+  [data-theme="dark"] .text-blue-900 { color: #c4dcff; }
+  [data-theme="dark"] .text-indigo-500 { color: #a5a8ff; }
+  [data-theme="dark"] .text-indigo-700 { color: #aeb8ff; }
+  [data-theme="dark"] .text-indigo-800 { color: #c7cdff; }
+  [data-theme="dark"] .text-indigo-900 { color: #dde0ff; }
+  [data-theme="dark"] .text-red-600 { color: #f87171; }
+  [data-theme="dark"] .text-red-700 { color: #fca5a5; }
+  [data-theme="dark"] .text-red-800 { color: #fecaca; }
+  [data-theme="dark"] .text-green-700 { color: #4ade80; }
+  [data-theme="dark"] .text-green-800 { color: #86efac; }
+  [data-theme="dark"] .text-green-900 { color: #bbf7d0; }
+  [data-theme="dark"] .text-emerald-800 { color: #6ee7b7; }
+  [data-theme="dark"] .text-amber-700 { color: #fbbf24; }
+  [data-theme="dark"] .text-amber-800 { color: #fcd34d; }
+  [data-theme="dark"] .text-orange-700 { color: #fb923c; }
+
+  /* Borders and dividers */
+  [data-theme="dark"] .border-slate-100 { border-color: #1b2a43; }
+  [data-theme="dark"] .border-slate-200 { border-color: #25364f; }
+  [data-theme="dark"] .border-slate-300 { border-color: #32455f; }
+  [data-theme="dark"] .border-blue-100 { border-color: #1f3354; }
+  [data-theme="dark"] .border-blue-200 { border-color: #2b4a78; }
+  [data-theme="dark"] .border-blue-700 { border-color: #3b6fd6; }
+  [data-theme="dark"] .border-red-200 { border-color: #7f2e35; }
+  [data-theme="dark"] .border-red-300 { border-color: #963a40; }
+  [data-theme="dark"] .border-red-400 { border-color: #b84b4b; }
+  [data-theme="dark"] .border-green-200 { border-color: #1f5b3d; }
+  [data-theme="dark"] .border-green-300 { border-color: #2a7450; }
+  [data-theme="dark"] .border-amber-200 { border-color: #7a5a1a; }
+  [data-theme="dark"] .border-emerald-200 { border-color: #1f6b55; }
+  [data-theme="dark"] .border-indigo-200 { border-color: #3d4b8f; }
+  [data-theme="dark"] .disabled\:border-slate-200:disabled { border-color: #25364f; }
+  [data-theme="dark"] .disabled\:border-slate-300:disabled { border-color: #32455f; }
+  [data-theme="dark"] .focus\:border-blue-600:focus,
+  [data-theme="dark"] .focus-within\:border-blue-600:focus-within { border-color: #4f8cff; }
+  [data-theme="dark"] .divide-slate-100 > :not(:last-child) { border-color: #1b2a43; }
+  [data-theme="dark"] .divide-slate-200 > :not(:last-child) { border-color: #25364f; }
+  @media (min-width: 48rem) {
+    [data-theme="dark"] .md\:border-slate-100 { border-color: #1b2a43; }
+  }
+
+  /* Focus rings */
+  [data-theme="dark"] .focus\:ring-blue-100:focus,
+  [data-theme="dark"] .focus-within\:ring-blue-100:focus-within { --tw-ring-color: rgb(59 130 246 / 0.25); }
+  [data-theme="dark"] .focus\:ring-blue-200:focus { --tw-ring-color: rgb(59 130 246 / 0.35); }
+  [data-theme="dark"] .focus\:ring-blue-300:focus { --tw-ring-color: rgb(96 165 250 / 0.45); }
+  [data-theme="dark"] .focus\:ring-blue-400:focus { --tw-ring-color: rgb(96 165 250 / 0.55); }
+  [data-theme="dark"] .focus\:ring-red-200:focus,
+  [data-theme="dark"] .focus-within\:ring-red-200:focus-within { --tw-ring-color: rgb(239 68 68 / 0.3); }
+  [data-theme="dark"] .focus\:ring-red-300:focus { --tw-ring-color: rgb(239 68 68 / 0.4); }
+  [data-theme="dark"] .focus\:ring-slate-300:focus { --tw-ring-color: #3a4d6a; }
+}
+
+/*
+ * Print-only content. Pages trigger printing by mounting an element with the
+ * `print-area` class (see PrintOrderForm/PrintReservationForm); everything
+ * else in the document is hidden for the duration of that print job only —
+ * this rule has no effect outside `@media print`.
+ */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+  }
 }

@@ -10,29 +10,68 @@ datasource db {
 enum Gender {
   M
   F
+  T
+}
+
+enum BookingStatus {
+  PENDING_APPROVAL
+  IN_PROGRESS
+  CONFIRMED
+  CANCELLED
+  WAITING_LIST
+}
+
+/// Next Order No. per B. Date; each date's sequence restarts at 1.
+model OrderSequence {
+  bookingDate DateTime @id
+  lastSeq     Int      @default(0)
 }
 
 model Booking {
   id      String @id @default(cuid())
-  orderNo String @unique
+  orderNo String
+
+  status BookingStatus @default(PENDING_APPROVAL)
 
   bookingDate DateTime @default(now())
   advance     Decimal? @db.Decimal(10, 2)
+  dueAmount   Decimal? @db.Decimal(10, 2)
+  // Set once the office confirms the due amount was received; locks the due payment
+  dueConfirmed    Boolean   @default(false)
+  dueConfirmedAt  DateTime?
+  paymentMode String?
+  partyName   String?
+
+  // Fare Details (all optional; No. of Paxs and the derived totals are computed
+  // client-side from Passenger Details / these three rates, not stored separately)
+  farePerAdultPax     Decimal? @db.Decimal(10, 2)
+  farePerChildPax     Decimal? @db.Decimal(10, 2)
+  serviceChargePerPax Decimal? @db.Decimal(10, 2)
+
+  // Set by office staff once the booking moves to In Progress / is finalized
+  issueDate           DateTime?
+  pnrNumber           String?
+  ticketAmount        Decimal?  @db.Decimal(10, 2)
+  cancellationRemarks String?   @db.VarChar(200)
 
   // Outward journey
   outTrainNoName     String
   outDateOfJourney   DateTime
+  outIssueDate       DateTime?
   outClass           String
   outBerths          Int?
   outStationFrom     String
   outStationTo       String
   outBoardingAt      String?
   outReservationUpto String?
+  bookingType        String  @default("General")
+  journeyRequirements String? @db.VarChar(200)
 
   // Return journey (optional)
   hasReturn        Boolean   @default(false)
   retTrainNoName   String?
   retDateOfJourney DateTime?
+  retIssueDate     DateTime?
   retClass         String?
   retStationFrom   String?
   retStationTo     String?
@@ -48,20 +87,35 @@ model Booking {
   consentName   String
 
   submittedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  passengerRequirements String? @db.VarChar(200)
 
   passengers Passenger[]
 
+  @@unique([bookingDate, orderNo])
   @@index([applicantName])
   @@index([applicantMobile])
   @@index([outTrainNoName])
   @@index([submittedAt])
+  @@index([status])
+}
+
+model PartyMaster {
+  id        String   @id @default(cuid())
+  partyName String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model Passenger {
-  id     String @id @default(cuid())
-  name   String
-  age    Int
-  gender Gender
+  id           String   @id @default(cuid())
+  name         String
+  age          Int
+  gender       Gender
+  birthOpt     Boolean?
+  choice       String?
+  otherDetails String?
 
   booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   bookingId String

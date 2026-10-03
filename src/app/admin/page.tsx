@@ -1,6 +1,10 @@
 import { prisma } from "@/lib/prisma";
+import { mapBookingToListItem } from "@/lib/bookingMapper";
 import { logout } from "@/app/actions/auth";
-import { BookingsTable, type BookingListItem } from "@/components/admin/BookingsTable";
+import { BookingsTable } from "@/components/admin/BookingsTable";
+import { SiteHeader } from "@/components/SiteHeader";
+import { OfficeFooter } from "@/components/OfficeFooter";
+import { TrainIcon, TrainScene } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -10,66 +14,43 @@ export default async function AdminPage() {
     include: { passengers: true },
   });
 
-  const items: BookingListItem[] = bookings.map((b) => ({
-    id: b.id,
-    orderNo: b.orderNo,
-    bookingDate: b.bookingDate.toISOString(),
-    advance: b.advance ? b.advance.toString() : null,
-
-    outTrainNoName: b.outTrainNoName,
-    outDateOfJourney: b.outDateOfJourney.toISOString(),
-    outClass: b.outClass,
-    outBerths: b.outBerths,
-    outStationFrom: b.outStationFrom,
-    outStationTo: b.outStationTo,
-    outBoardingAt: b.outBoardingAt,
-    outReservationUpto: b.outReservationUpto,
-
-    hasReturn: b.hasReturn,
-    retTrainNoName: b.retTrainNoName,
-    retDateOfJourney: b.retDateOfJourney ? b.retDateOfJourney.toISOString() : null,
-    retClass: b.retClass,
-    retStationFrom: b.retStationFrom,
-    retStationTo: b.retStationTo,
-    retBoardingAt: b.retBoardingAt,
-
-    applicantName: b.applicantName,
-    applicantAddress: b.applicantAddress,
-    applicantMobile: b.applicantMobile,
-
-    consentName: b.consentName,
-    submittedAt: b.submittedAt.toISOString(),
-
-    passengers: b.passengers.map((p) => ({
-      id: p.id,
-      name: p.name,
-      age: p.age,
-      gender: p.gender,
-    })),
-  }));
+  const items = bookings.map(mapBookingToListItem);
 
   return (
-    <main className="min-h-screen bg-slate-100">
-      <header className="bg-orange-700 text-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-          <div>
-            <h1 className="text-lg font-bold">Shree Nav Durga Travels — Admin</h1>
-            <p className="text-sm text-orange-100">{items.length} total bookings</p>
-          </div>
-          <form action={logout}>
-            <button
-              type="submit"
-              className="rounded-md border border-orange-300 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-800 focus:outline-none focus:ring-2 focus:ring-white"
-            >
-              Log out
-            </button>
-          </form>
-        </div>
-      </header>
+    <main className="min-h-screen bg-slate-50">
+      <SiteHeader active="Admin" onLogout={logout} />
 
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <BookingsTable bookings={items} />
+      <div className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-r from-blue-50 via-sky-50 to-blue-100">
+        <TrainScene className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-1/2 text-blue-800 sm:block" />
+        <div className="relative mx-auto flex max-w-[1400px] flex-col gap-4 px-5 py-7 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+          <div>
+            <p className="mb-1 -rotate-1 text-sm font-medium italic text-blue-700">
+              Travel Together
+              <br />A Better Tomorrow
+            </p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              Admin Panel
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              View and manage all train ticket bookings.
+            </p>
+          </div>
+        </div>
       </div>
+
+      <div className="px-4 py-6 sm:px-6 lg:px-8">
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center gap-2 border-b border-blue-100 bg-blue-50 px-5 py-4 sm:px-8">
+            <TrainIcon className="h-5 w-5 text-blue-700" />
+            <h2 className="text-lg font-semibold text-slate-900">All Bookings</h2>
+          </div>
+          <div className="p-5 sm:p-8">
+            <BookingsTable bookings={items} />
+          </div>
+        </section>
+      </div>
+
+      <OfficeFooter />
     </main>
   );
 }
