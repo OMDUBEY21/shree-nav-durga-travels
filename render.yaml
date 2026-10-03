@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: shree-nav-durga-travels
+    name: ShreeNavDurgaTravels
     runtime: node
     plan: free
     buildCommand: npm install && npx prisma migrate deploy && npm run build
