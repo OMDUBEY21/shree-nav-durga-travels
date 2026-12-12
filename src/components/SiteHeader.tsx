@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { TrainIcon, PhoneIcon, LogoutIcon } from "@/components/icons";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { TrainReservationMenu } from "@/components/nav/TrainReservationMenu";
+import type { ReservationNavKey } from "@/components/nav/reservationNav";
 
-type NavKey = "Reservation Order Form" | "My Bookings" | "Admin" | "Contact";
+type NavKey = ReservationNavKey | "Admin" | "Contact";
 
-const navItems: { label: NavKey; href: string | null }[] = [
-  { label: "Reservation Order Form", href: "/" },
-  { label: "My Bookings", href: "/my-bookings" },
+const navItems: { label: Exclude<NavKey, ReservationNavKey>; href: string | null }[] = [
   { label: "Admin", href: "/admin" },
   { label: "Contact", href: null },
 ];
@@ -49,8 +49,8 @@ export function SiteHeader({
   onLogout?: () => Promise<void>;
 }) {
   return (
-    <header className="bg-blue-950 text-white">
-      <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3 sm:px-6 lg:px-8">
+    <header className="bg-gradient-to-r from-navy-deep to-navy text-white">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10">
             <TrainIcon className="h-5 w-5" />
@@ -63,8 +63,11 @@ export function SiteHeader({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <nav aria-label="Primary" className="flex items-center gap-5 text-sm">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-6">
+          <nav aria-label="Primary" className="flex items-center gap-3 text-sm sm:gap-8">
+            <TrainReservationMenu
+              active={active === "Admin" || active === "Contact" ? undefined : active}
+            />
             {navItems.map((item) => (
               <NavLink key={item.label} {...item} isActive={item.label === active} />
             ))}
@@ -72,10 +75,11 @@ export function SiteHeader({
 
           <a
             href="tel:+919987565591"
-            className="flex items-center gap-2 rounded-md bg-white/10 px-3 py-1.5 text-sm font-medium hover:bg-white/20"
+            aria-label="Call +91 9987565591"
+            className="flex h-9 items-center gap-2 rounded-md bg-white/10 px-3 text-sm font-medium hover:bg-white/20"
           >
             <PhoneIcon className="h-4 w-4" />
-            +91 9987565591
+            <span className="hidden sm:inline">+91 9987565591</span>
           </a>
 
           {onLogout && (
