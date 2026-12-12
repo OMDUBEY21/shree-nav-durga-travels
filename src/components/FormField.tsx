@@ -66,7 +66,7 @@ export function Section({
 }) {
   return (
     <section className="overflow-hidden rounded-xl border border-border-blue/70 bg-white shadow-sm">
-      <div className="flex items-center justify-between gap-2 border-b border-border-blue/50 bg-card-header px-4 py-3.5 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-blue/50 bg-card-header px-4 py-3.5 sm:px-6">
         <div className="flex items-center gap-2">
           {icon && <span className="text-label-blue">{icon}</span>}
           <h2 className="text-lg font-bold text-label-blue sm:text-xl">{title}</h2>

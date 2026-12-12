@@ -21,6 +21,7 @@ import { DueAdvanceModal } from "@/components/DueAdvanceModal";
 import { FareDetails } from "@/components/FareDetails";
 import { PrintOrderForm } from "@/components/PrintOrderForm";
 import { PrintReservationForm } from "@/components/PrintReservationForm";
+import { ReservationTabs } from "@/components/nav/ReservationTabs";
 import { usePrintOutput } from "@/components/print/usePrintOutput";
 import { FormField, Section, inputClass, inputWithIconClass, errorInputClass } from "@/components/FormField";
 import {
@@ -39,12 +40,12 @@ import {
   TrashIcon,
   SendIcon,
   RotateCcwIcon,
-  TicketIcon,
   InfoIcon,
   TagIcon,
   EyeIcon,
   CardIcon,
   PrinterIcon,
+  EditSquareIcon,
 } from "@/components/icons";
 
 function todayISO(): string {
@@ -255,8 +256,12 @@ export function BookingForm({ initialParties }: { initialParties: PartyMasterIte
       )}
 
       {/* Journey details */}
-      <Section title="Journey Details" icon={<TicketIcon className="h-5 w-5" />}>
-        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <Section
+        title="Journey Details"
+        icon={<EditSquareIcon className="h-6 w-6" />}
+        action={<ReservationTabs active="Reservation Order Form" />}
+      >
+        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <FormField
             label="Order No."
             htmlFor="orderNo"

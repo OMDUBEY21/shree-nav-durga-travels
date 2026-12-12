@@ -5,6 +5,7 @@ import { listPartyMasters } from "@/app/actions/partyMaster";
 import { MyBookingsTable } from "@/components/mybookings/MyBookingsTable";
 import { SiteHeader } from "@/components/SiteHeader";
 import { OfficeFooter } from "@/components/OfficeFooter";
+import { ReservationTabs } from "@/components/nav/ReservationTabs";
 import { DocumentIcon, PlusIcon } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +45,10 @@ export default async function MyBookingsPage() {
             <PlusIcon className="h-4 w-4" />
             New Reservation / Cancellation
           </Link>
+        </div>
+
+        <div className="mb-4 flex sm:justify-end">
+          <ReservationTabs active="My Bookings" />
         </div>
 
         <MyBookingsTable bookings={items} parties={parties} />
