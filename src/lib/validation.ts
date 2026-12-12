@@ -34,7 +34,8 @@ export const passengerSchema = z
     gender: z.enum(["M", "F", "T"], { message: "Select gender" }),
     isChild: z.boolean().default(false),
     birthOpt: z.enum(["YES", "NO"]).optional(),
-    choice: z.enum(PASSENGER_CHOICES).optional(),
+    // An untouched "Select choice" dropdown submits "", which means no preference.
+    choice: z.enum(PASSENGER_CHOICES).optional().or(z.literal("").transform(() => undefined)),
     otherDetails: z.string().trim().max(200).optional(),
   })
   .refine((p) => !p.isChild || (p.age >= 5 && p.age <= 11), {
