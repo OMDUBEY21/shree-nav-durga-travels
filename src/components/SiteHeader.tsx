@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { TrainIcon, PhoneIcon, LogoutIcon } from "@/components/icons";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { TrainReservationMenu } from "@/components/nav/TrainReservationMenu";
+import { NavMenu } from "@/components/nav/NavMenu";
 import type { ReservationNavKey } from "@/components/nav/reservationNav";
+import type { FlightNavKey } from "@/components/nav/flightNav";
 
-type NavKey = ReservationNavKey | "Admin" | "Contact";
+type NavKey = ReservationNavKey | FlightNavKey | "Admin" | "Contact";
 
-const navItems: { label: Exclude<NavKey, ReservationNavKey>; href: string | null }[] = [
+const navItems: { label: "Admin" | "Contact"; href: string | null }[] = [
   { label: "Admin", href: "/admin" },
   { label: "Contact", href: null },
 ];
@@ -64,10 +65,9 @@ export function SiteHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:gap-x-6">
-          <nav aria-label="Primary" className="flex items-center gap-3 text-sm sm:gap-8">
-            <TrainReservationMenu
-              active={active === "Admin" || active === "Contact" ? undefined : active}
-            />
+          <nav aria-label="Primary" className="flex flex-wrap items-center gap-3 text-sm sm:gap-6">
+            <NavMenu menu="train" active={active} />
+            <NavMenu menu="flight" active={active} />
             {navItems.map((item) => (
               <NavLink key={item.label} {...item} isActive={item.label === active} />
             ))}

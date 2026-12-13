@@ -1,10 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
+import { Suspense, useActionState } from "react";
+import { useSearchParams } from "next/navigation";
 import { login, type LoginResult } from "@/app/actions/auth";
 import { inputClass } from "@/components/FormField";
 
 const initialState: LoginResult | null = null;
+
+/** Carries the page the visitor was trying to open through the sign-in. */
+function ReturnPath() {
+  const next = useSearchParams().get("next");
+  return next ? <input type="hidden" name="next" value={next} /> : null;
+}
 
 export default function AdminLoginPage() {
   const [state, formAction, isPending] = useActionState(login, initialState);
@@ -16,6 +23,9 @@ export default function AdminLoginPage() {
         <p className="mb-6 text-sm text-slate-500">Staff admin sign in</p>
 
         <form action={formAction} className="space-y-4">
+          <Suspense>
+            <ReturnPath />
+          </Suspense>
           <div>
             <label htmlFor="password" className="mb-1 block text-sm font-medium text-slate-700">
               Password
