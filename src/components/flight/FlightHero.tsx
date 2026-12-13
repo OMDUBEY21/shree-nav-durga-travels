@@ -1,4 +1,5 @@
 import { LogoutButton } from "@/components/LogoutButton";
+import { FLIGHT_LOGIN_REQUIRED } from "@/lib/flight/access";
 
 export function FlightHero({ title, subtitle }: { title: string; subtitle: string }) {
   return (
@@ -7,7 +8,7 @@ export function FlightHero({ title, subtitle }: { title: string; subtitle: strin
       <div className="relative flex flex-col items-start justify-center px-4 py-6 sm:px-6 md:min-h-[170px] lg:px-10">
         <h1 className="text-2xl font-bold tracking-tight text-label-blue sm:text-4xl">{title}</h1>
         <p className="mt-1 text-sm text-slate-600 sm:text-base">{subtitle}</p>
-        <LogoutButton />
+        {FLIGHT_LOGIN_REQUIRED && <LogoutButton />}
       </div>
     </div>
   );

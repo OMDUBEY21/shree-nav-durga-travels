@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { isAuthenticated } from "@/lib/auth";
+import { canUseFlight } from "@/lib/flight/access";
 import { buildOrderData, buildPassengerData } from "@/lib/flight/data";
 import { getFlightLookups, getNextOrderIdPreview } from "@/lib/flight/queries";
 import {
@@ -11,7 +11,7 @@ import {
   type PaxRecordValues,
 } from "@/lib/flight/validation";
 
-// Server Actions can be called directly, so every one of them checks the session.
+// Server Actions can be called directly, so every one of them checks access (see lib/flight/access).
 // Errors are logged without the submitted values: they contain passport details.
 
 export type FlightActionResult =
@@ -36,7 +36,7 @@ function logFailure(what: string, err: unknown) {
 
 /** Creates an order (id null) or updates one, with its passengers, in one transaction. */
 export async function saveFlightOrder(id: number | null, raw: FlightOrderValues): Promise<FlightActionResult> {
-  if (!(await isAuthenticated())) return { success: false, error: SIGNED_OUT };
+  if (!(await canUseFlight())) return { success: false, error: SIGNED_OUT };
 
   const parsed = flightOrderSchema.safeParse(raw);
   if (!parsed.success) return invalid(parsed.error.issues);
@@ -81,7 +81,7 @@ export async function saveFlightOrder(id: number | null, raw: FlightOrderValues)
 }
 
 export async function deleteFlightOrder(id: number): Promise<FlightActionResult> {
-  if (!(await isAuthenticated())) return { success: false, error: SIGNED_OUT };
+  if (!(await canUseFlight())) return { success: false, error: SIGNED_OUT };
   try {
     // Passengers are removed by the database cascade.
     await prisma.flightOrder.delete({ where: { id } });
@@ -102,7 +102,7 @@ export type PaxSearchResult = { success: true; records: PaxRecordItem[] } | { su
 
 /** "Find Record": matches the register name, a passenger name or a passport number. */
 export async function findPaxRecords(query: string): Promise<PaxSearchResult> {
-  if (!(await isAuthenticated())) return { success: false, error: SIGNED_OUT };
+  if (!(await canUseFlight())) return { success: false, error: SIGNED_OUT };
   const q = String(query ?? "").trim().slice(0, 255);
   const contains = { contains: q, mode: "insensitive" as const };
   try {
@@ -133,7 +133,7 @@ export async function findPaxRecords(query: string): Promise<PaxSearchResult> {
 }
 
 export async function savePaxRecord(id: number | null, raw: PaxRecordValues): Promise<FlightActionResult> {
-  if (!(await isAuthenticated())) return { success: false, error: SIGNED_OUT };
+  if (!(await canUseFlight())) return { success: false, error: SIGNED_OUT };
 
   const parsed = paxRecordSchema.safeParse(raw);
   if (!parsed.success) return invalid(parsed.error.issues);
@@ -165,7 +165,7 @@ export async function savePaxRecord(id: number | null, raw: PaxRecordValues): Pr
 }
 
 export async function deletePaxRecord(id: number): Promise<FlightActionResult> {
-  if (!(await isAuthenticated())) return { success: false, error: SIGNED_OUT };
+  if (!(await canUseFlight())) return { success: false, error: SIGNED_OUT };
   try {
     await prisma.flightPaxRecord.delete({ where: { id } });
     return { success: true, id };

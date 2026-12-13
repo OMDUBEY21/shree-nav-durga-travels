@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
+import { FLIGHT_LOGIN_REQUIRED } from "@/lib/flight/access";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (pathname.startsWith("/admin/login")) {
+  if (pathname.startsWith("/admin/login") || (!FLIGHT_LOGIN_REQUIRED && pathname.startsWith("/flight-reservation"))) {
     return NextResponse.next();
   }
 
