@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { mapBookingToListItem } from "@/lib/bookingMapper";
-import { logout } from "@/app/actions/auth";
+import { LogoutButton } from "@/components/LogoutButton";
 import { BookingsTable } from "@/components/admin/BookingsTable";
 import { SiteHeader } from "@/components/SiteHeader";
 import { OfficeFooter } from "@/components/OfficeFooter";
@@ -18,7 +18,7 @@ export default async function AdminPage() {
 
   return (
     <main className="min-h-screen bg-slate-50">
-      <SiteHeader active="Admin" onLogout={logout} />
+      <SiteHeader active="Admin" />
 
       <div className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-r from-blue-50 via-sky-50 to-blue-100">
         <TrainScene className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-1/2 text-blue-800 sm:block" />
@@ -34,6 +34,7 @@ export default async function AdminPage() {
             <p className="mt-1 text-sm text-slate-600">
               View and manage all train ticket bookings.
             </p>
+            <LogoutButton />
           </div>
         </div>
       </div>

@@ -1,3 +1,5 @@
+import { LogoutButton } from "@/components/LogoutButton";
+
 export function FlightHero({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div className="relative overflow-hidden border-b border-border-blue/60 bg-gradient-to-r from-blue-50 via-sky-50 to-blue-100 print:hidden">
@@ -5,6 +7,7 @@ export function FlightHero({ title, subtitle }: { title: string; subtitle: strin
       <div className="relative flex flex-col items-start justify-center px-4 py-6 sm:px-6 md:min-h-[170px] lg:px-10">
         <h1 className="text-2xl font-bold tracking-tight text-label-blue sm:text-4xl">{title}</h1>
         <p className="mt-1 text-sm text-slate-600 sm:text-base">{subtitle}</p>
+        <LogoutButton />
       </div>
     </div>
   );

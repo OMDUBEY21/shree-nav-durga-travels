@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { TrainIcon, PhoneIcon, LogoutIcon } from "@/components/icons";
+import { TrainIcon, PhoneIcon } from "@/components/icons";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NavMenu } from "@/components/nav/NavMenu";
 import type { ReservationNavKey } from "@/components/nav/reservationNav";
@@ -44,10 +44,8 @@ function NavLink({
 
 export function SiteHeader({
   active = "Reservation Order Form",
-  onLogout,
 }: {
   active?: NavKey;
-  onLogout?: () => Promise<void>;
 }) {
   return (
     <header className="bg-gradient-to-r from-navy-deep to-navy text-white">
@@ -81,18 +79,6 @@ export function SiteHeader({
             <PhoneIcon className="h-4 w-4" />
             <span className="hidden sm:inline">+91 9987565591</span>
           </a>
-
-          {onLogout && (
-            <form action={onLogout}>
-              <button
-                type="submit"
-                className="flex items-center gap-2 rounded-md border border-blue-300/40 px-3 py-1.5 text-sm font-medium text-white hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white"
-              >
-                <LogoutIcon className="h-4 w-4" />
-                Log out
-              </button>
-            </form>
-          )}
 
           <ThemeToggle />
         </div>
