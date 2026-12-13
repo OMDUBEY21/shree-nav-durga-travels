@@ -119,3 +119,17 @@ not, which is why this project is deployed there instead).
   passenger names, etc.) is defined once in `src/lib/validation.ts` and enforced both in
   the browser (via `@hookform/resolvers/zod`) and again on the server inside the
   `submitBooking` Server Action — never trust the client alone.
+
+## Flight Reservation
+
+Staff-only (the same password as `/admin`), because it holds passport and ledger data.
+
+| Page | Path |
+| ---- | ---- |
+| Flight Order Form | `/flight-reservation` |
+| Flight Bookings and Booking Ledger | `/flight-reservation/bookings` |
+| Pax Details (saved passengers) | `/flight-reservation/pax-details` |
+
+The tables and dropdown values come from migration `20261213090000_add_flight_module`; apply it with
+`npx prisma migrate deploy` (the Render build already does this). How each field maps to the original
+Access database is in [docs/flight-access-mapping.md](docs/flight-access-mapping.md).

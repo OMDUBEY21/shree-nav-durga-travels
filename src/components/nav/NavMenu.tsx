@@ -2,10 +2,20 @@
 
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { ChevronDownIcon, TrainIcon } from "@/components/icons";
-import { RESERVATION_NAV, type ReservationNavKey } from "@/components/nav/reservationNav";
+import { ChevronDownIcon, PlaneIcon, TrainIcon } from "@/components/icons";
+import { RESERVATION_NAV } from "@/components/nav/reservationNav";
+import { FLIGHT_NAV } from "@/components/nav/flightNav";
 
-export function TrainReservationMenu({ active }: { active?: ReservationNavKey }) {
+// Looked up here by key: a server component cannot pass icon components to a client one.
+const MENUS = {
+  train: { label: "Train Reservation", Icon: TrainIcon, items: RESERVATION_NAV },
+  flight: { label: "Flight Reservation", Icon: PlaneIcon, items: FLIGHT_NAV },
+} as const;
+
+export function NavMenu({ menu, active }: { menu: keyof typeof MENUS; active?: string }) {
+  const { label: menuLabel, Icon: MenuIcon, items } = MENUS[menu];
+  const isCurrentSection = items.some((item) => item.label === active);
+  const menuId = `${menu}-reservation-menu`;
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -33,7 +43,7 @@ export function TrainReservationMenu({ active }: { active?: ReservationNavKey })
       return;
     }
 
-    const count = RESERVATION_NAV.length;
+    const count = items.length;
     const current = itemRefs.current.indexOf(document.activeElement as HTMLAnchorElement);
     let next: number;
     if (e.key === "ArrowDown") next = (current + 1) % count;
@@ -63,24 +73,24 @@ export function TrainReservationMenu({ active }: { active?: ReservationNavKey })
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-controls="train-reservation-menu"
+        aria-controls={menuId}
         className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white sm:px-4 ${
-          active
+          isCurrentSection
             ? "border-blue-400 bg-blue-600/30 shadow-[0_0_12px_rgba(96,165,250,0.45)]"
             : "border-white/20 hover:bg-white/10"
         }`}
       >
-        <TrainIcon className="h-5 w-5" />
-        Train Reservation
+        <MenuIcon className="h-5 w-5" />
+        {menuLabel}
         <ChevronDownIcon className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
         <ul
-          id="train-reservation-menu"
+          id={menuId}
           className="animate-expand-in absolute left-0 top-full z-40 mt-2 w-64 space-y-1 rounded-xl border border-border-blue/60 bg-white p-1.5 shadow-lg"
         >
-          {RESERVATION_NAV.map(({ label, href, Icon }, index) => {
+          {items.map(({ label, href, Icon }, index) => {
             const isActive = label === active;
             return (
               <li key={href}>

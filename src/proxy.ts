@@ -13,6 +13,7 @@ export async function proxy(request: NextRequest) {
 
   if (!authenticated) {
     const loginUrl = new URL("/admin/login", request.url);
+    loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
@@ -20,5 +21,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: ["/admin/:path*", "/flight-reservation/:path*"],
 };

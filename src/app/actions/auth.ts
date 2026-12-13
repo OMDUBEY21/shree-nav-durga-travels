@@ -6,6 +6,12 @@ import { loginSchema } from "@/lib/validation";
 
 export type LoginResult = { success: false; error: string } | { success: true };
 
+/** Only paths inside the two signed-in areas are followed, never another site. */
+function safeReturnPath(value: FormDataEntryValue | null): string {
+  const path = typeof value === "string" ? value : "";
+  return /^\/(admin|flight-reservation)(\/[A-Za-z0-9-]+)*$/.test(path) ? path : "/admin";
+}
+
 export async function login(_prevState: LoginResult | null, formData: FormData): Promise<LoginResult> {
   const parsed = loginSchema.safeParse({ password: formData.get("password") });
   if (!parsed.success) {
@@ -23,7 +29,7 @@ export async function login(_prevState: LoginResult | null, formData: FormData):
   }
 
   await setSessionCookie();
-  redirect("/admin");
+  redirect(safeReturnPath(formData.get("next")));
 }
 
 export async function logout(): Promise<void> {

@@ -122,3 +122,138 @@ model Passenger {
 
   @@index([bookingId])
 }
+
+// ---------------------------------------------------------------------------
+// Flight Reservation module. Source: "Flight Order" table and the "Flight Order"
+// and "Pax Details" forms of DTC SNDT2.accdb. See docs/flight-access-mapping.md.
+// ---------------------------------------------------------------------------
+
+/// Dropdown options copied from the Access value lists.
+model FlightLookup {
+  id        Int     @id @default(autoincrement())
+  category  String
+  value     String
+  sortOrder Int
+  active    Boolean @default(true)
+
+  @@unique([category, value])
+}
+
+enum FlightDrCr {
+  DR
+  CR
+}
+
+model FlightOrder {
+  /// Access AutoNumber "ID"
+  id          Int      @id @default(autoincrement())
+  orderDate   DateTime @db.Date
+  bookingDate DateTime @db.Date
+  airline     String
+  source      String?
+  fromPlace   String
+  toPlace     String
+  sector      String
+  /// Access "Outward Journey"
+  travelDate     DateTime @db.Date
+  flightNo       String
+  onwardFlightNo String?
+  fareType       String
+  adults         Int      @default(0)
+  child          Int      @default(0)
+  infant         Int      @default(0)
+
+  // Return journey (Access "Inward ..." / "In ..." columns)
+  returnDate     DateTime? @db.Date
+  returnFlightNo String?
+  returnSource   String?
+  returnFrom     String?
+  returnTo       String?
+  returnFareType String?
+
+  // Party and contact (Access table columns)
+  partyName String?
+  address   String?
+  mobile    String?
+  whatsapp  String?
+
+  // Fare and payment. Due Amount is not stored: it is Fare1 - Advance, as in Access.
+  fare1         Decimal    @default(0) @db.Decimal(12, 2)
+  fare2         Decimal    @default(0) @db.Decimal(12, 2)
+  debitAmount   Decimal    @default(0) @db.Decimal(12, 2)
+  creditAmount  Decimal    @default(0) @db.Decimal(12, 2)
+  balanceAmount Decimal    @default(0) @db.Decimal(12, 2)
+  drCr          FlightDrCr
+  advance       Decimal    @default(0) @db.Decimal(12, 2)
+  paymentType   String?
+  paymentTo     String?
+  paymentDate   DateTime?  @db.Date
+  paidRs        Decimal    @default(0) @db.Decimal(12, 2)
+  billNo        String?
+  /// Access "Clearance of Due"
+  dueClearedOn  DateTime?  @db.Date
+
+  remarksJourney String?
+  /// Access "Remarks Source & Date"
+  remarksSource  String?
+  remarksPayment String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  passengers FlightPassenger[]
+
+  @@index([airline])
+  @@index([bookingDate])
+  @@index([travelDate])
+  @@index([sector])
+}
+
+/// One Access "Salutation n / Pax n / DOB n" slot, with its ticket and passport details.
+model FlightPassenger {
+  id                 String    @id @default(cuid())
+  position           Int
+  salutation         String?
+  name               String
+  dob                DateTime  @db.Date
+  pnr                String
+  ticketNo           String
+  passportNo         String?
+  passportIssueDate  DateTime? @db.Date
+  passportExpiryDate DateTime? @db.Date
+  passportCountry    String?
+
+  order   FlightOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId Int
+
+  @@unique([orderId, position])
+  @@index([name])
+  @@index([pnr])
+  @@index([ticketNo])
+}
+
+/// Access "Pax Details" form: a saved register of passengers under one name.
+model FlightPaxRecord {
+  id        Int      @id @default(autoincrement())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members FlightPaxMember[]
+
+  @@index([name])
+}
+
+/// One Access "R Pax n / R DOB n / Passport n" slot.
+model FlightPaxMember {
+  id         String    @id @default(cuid())
+  position   Int
+  name       String
+  dob        DateTime? @db.Date
+  passportNo String?
+
+  record   FlightPaxRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  recordId Int
+
+  @@unique([recordId, position])
+}
