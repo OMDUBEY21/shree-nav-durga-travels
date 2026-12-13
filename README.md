@@ -122,7 +122,7 @@ not, which is why this project is deployed there instead).
 
 ## Flight Reservation
 
-Staff-only (the same password as `/admin`), because it holds passport and ledger data.
+Currently open without a password. To require the admin password again, set `FLIGHT_LOGIN_REQUIRED` to `true` in `src/lib/flight/access.ts`.
 
 | Page | Path |
 | ---- | ---- |

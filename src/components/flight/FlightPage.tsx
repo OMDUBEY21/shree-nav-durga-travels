@@ -4,11 +4,11 @@ import { FlightHero } from "@/components/flight/FlightHero";
 import { OfficeFooter } from "@/components/OfficeFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import type { FlightNavKey } from "@/components/nav/flightNav";
-import { isAuthenticated } from "@/lib/auth";
+import { canUseFlight } from "@/lib/flight/access";
 
-/** Flight records hold passport and ledger data: staff only. The proxy checks too. */
+/** Redirects to the login page if the flight section requires it. The proxy checks too. */
 export async function requireStaff(returnTo: string) {
-  if (!(await isAuthenticated())) redirect(`/admin/login?next=${encodeURIComponent(returnTo)}`);
+  if (!(await canUseFlight())) redirect(`/admin/login?next=${encodeURIComponent(returnTo)}`);
 }
 
 /** Header, hero and footer shared by the flight pages. */
